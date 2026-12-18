@@ -152,13 +152,15 @@ button,input,select{font:inherit;color:inherit}
 h1,h2,p{margin:0}
 :focus-visible{outline:3px solid var(--navy);outline-offset:2px}
 .wrap{max-width:960px;margin:0 auto;padding:0 16px}
-header{background:var(--red);color:#fff}
-header .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:14px;padding-bottom:14px}
+header{background:#fff;color:var(--ink);border-top:6px solid var(--red)}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:10px;padding-bottom:10px}
+header h1 img{display:block;width:auto;height:64px;max-width:100%}
+@media (max-width:480px){header h1 img{height:46px}}
 header h1{font-size:1.1rem;font-weight:700;line-height:1.4;text-wrap:balance}
-header :focus-visible{outline-color:#fff}
-.who{background:none;border:1px solid rgba(255,255,255,.75);border-radius:8px;color:#fff;padding:6px 12px;min-height:44px;
+
+.who{flex-shrink:0;background:none;border:1px solid var(--line);border-radius:8px;color:var(--ink);padding:6px 12px;min-height:44px;
   font-size:.82rem;line-height:1.35;text-align:left;cursor:pointer;max-width:48%;overflow-wrap:anywhere}
-.who:hover{background:var(--red-dark)}
+.who:hover{background:var(--ground)}
 main.wrap{padding-top:20px;padding-bottom:48px}
 .notice{background:#FFF8D6;border:1px solid #E5C400;border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:.9rem}
 
@@ -221,8 +223,8 @@ main.wrap{padding-top:20px;padding-bottom:48px}
 .demo .ctl{display:flex;gap:10px;align-items:center}
 .demo input{flex:1;min-width:0;accent-color:var(--yellow)}
 .demo button,.demo select{min-height:44px;border-radius:6px;border:0;background:#fff;color:var(--ink);padding:4px 12px;font-weight:700;cursor:pointer}
-.tabs{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
-.tabs .wrap{display:flex;padding:0}
+.tabs{background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.tabs .wrap{display:flex;padding:0 16px}
 .tabs button{flex:1;max-width:200px;min-height:50px;background:none;border:0;border-bottom:4px solid transparent;font-weight:700;color:var(--sub);cursor:pointer}
 .tabs button:hover{color:var(--navy)}
 .tabs button[aria-current]{color:var(--red-dark);border-color:var(--red)}
@@ -273,7 +275,7 @@ summary::before{content:"＋";margin-right:6px}details[open] summary::before{con
 </head>
 <body>
 <header><div class="wrap">
-  <h1 id="siteTitle"></h1>
+  <h1><img src="top.png" alt="ジョイカル プロフェッショナル研修 7MAXコース" width="900" height="299"><span id="siteTitle" hidden></span></h1>
   <button class="who" id="who" type="button" hidden></button>
 </div></header>
 <nav class="tabs" id="tabs" aria-label="メニュー" hidden><div class="wrap">
