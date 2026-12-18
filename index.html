@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<script>
+/* ============================================================
+   設定（CONFIG）　★書き換えるのは、この枠の中だけです★
+
+   ・文字は必ず " " で囲みます（例："JAS操作動画"）
+   ・行の終わりの , （カンマ）は消さないでください
+   ・" は半角です。全角の ” にすると画面が真っ白になります
+   ============================================================ */
+const CONFIG = {
+
+  // サイトの名前（画面の上とブラウザのタブに出ます）
+  siteTitle: "第106回 プロ研修ポータル",
+
+  // サイト名の下に出る一言
+  message: "動画は最後まで見ると ✅ が付きます。途中でやめても続きから見られます。",
+
+  // Apps Scriptをデプロイして出てきたURL（https://script.google.com/macros/s/……/exec）
+  // "" のままなら、講師側への送信はしません
+  reportUrl: "",
+
+  // 店舗名を選択式にしたい場合だけ、店舗名を並べます（例：["○○自動車", "△△モータース"]）
+  // [] のままなら、研修生が店舗名を自由に入力します
+  stores: [],
+
+  // 何％見たら完了にするか
+  completePercent: 95,
+
+  // 何倍速までを「見た」と数えるか（1＝標準速度のみ、1.5にすると1.5倍速まで認める）
+  maxPlaybackRate: 1,
+
+  // 動作確認用の講座を一番下に表示するか（公開する前に false に変える）
+  showTest: true,
+
+  // 講座の一覧（上から順に、groupごとにまとめて表示します）
+  //   id    … 講座ごとの管理用の名前。半角英数字で、他と重ならないように。公開後は変えない
+  //   group … 見出し。同じ名前のものが1つにまとまります
+  //   type  … "survey"＝アンケート　"report"＝数値報告　"video"＝動画
+  //   title … 講座名
+  //   note  … 説明（"" でも可）
+  //   url   … GoogleフォームのURL、またはYouTubeのURL。"" にすると「準備中」と表示します
+  courses: [
+    { id: "pre-survey", group: "実地研修の前に", type: "survey",
+      title: "事前アンケート",
+      note: "キックオフの前にご回答ください。",
+      url: "https://forms.gle/6xQTzjGbR95auLgf9" },
+    { id: "jas-movie", group: "実地研修の前に", type: "video",
+      title: "JAS操作動画",
+      note: "JASの操作手順を確認します。",
+      url: "" },
+    { id: "roleplay-task", group: "実地研修の前に", type: "video",
+      title: "商談ロープレ 事前課題",
+      note: "セブンマックスの商談ロープレの課題動画です。",
+      url: "https://www.youtube.com/watch?v=jnPfgZcZiek" },
+    { id: "roleplay-7y", group: "実地研修の前に", type: "video",
+      title: "商談ロープレ 7年型編",
+      note: "7年型の商談の流れを、実地研修までに身につけます。",
+      url: "https://www.youtube.com/watch?v=GQHomi_d2PY" },
+
+    { id: "after-survey", group: "実地研修の最終日", type: "survey",
+      title: "研修アンケート",
+      note: "1月22日（金）の研修後にご回答ください。",
+      url: "https://docs.google.com/forms/d/e/1FAIpQLSdwgeouXI77Ykr_xUr9MRZzghv2q0avIzkW-cw8yiBmRcCAkg/viewform" },
+
+    { id: "report1", group: "数値報告", type: "report",
+      title: "数値報告①",
+      note: "1月25日（月）12:00まで。24日（日）までの実績をご報告ください。",
+      url: "https://docs.google.com/forms/d/19Rz2FQ1Mvy1XK3umFjBw19sx-OTmrCoOMWE2O0lYPcE/viewform" },
+    { id: "report2", group: "数値報告", type: "report",
+      title: "数値報告②",
+      note: "2月1日（月）12:00まで。1月31日（日）までの1週間の実績です。",
+      url: "https://docs.google.com/forms/d/19Rz2FQ1Mvy1XK3umFjBw19sx-OTmrCoOMWE2O0lYPcE/viewform" },
+    { id: "report3", group: "数値報告", type: "report",
+      title: "数値報告③",
+      note: "2月8日（月）12:00まで。7日（日）までの1週間の実績です。",
+      url: "https://docs.google.com/forms/d/19Rz2FQ1Mvy1XK3umFjBw19sx-OTmrCoOMWE2O0lYPcE/viewform" },
+    { id: "report4", group: "数値報告", type: "report",
+      title: "数値報告④",
+      note: "2月15日（月）12:00まで。14日（日）までの1週間の実績です。",
+      url: "https://docs.google.com/forms/d/19Rz2FQ1Mvy1XK3umFjBw19sx-OTmrCoOMWE2O0lYPcE/viewform" }
+  ],
+
+  // 日程（上から順に表示します）
+  //   start / end … 開始と終了。"2027-01-14T15:00" の形で書きます（日本時間）
+  //   zoom  … オンラインの回だけ書く管理用の名前。スプレッドシート「Zoom」シートの「日程ID」と同じにします
+  //           ※ZoomのURLはここに書かず、スプレッドシートに入れます（誰でも見られるのを防ぐため）
+  //   items … 当日の流れ。[時刻, 内容] を並べます
+  schedule: [
+    { start: "2027-01-14T15:00", end: "2027-01-14T17:00", title: "キックオフ", place: "オンライン（Zoom）", zoom: "kickoff",
+      items: [["15:00", "オリエンテーション"], ["15:05", "参加店舗・チームの紹介、スケジュール案内"],
+              ["15:35", "セブンマックス基礎知識"], ["16:45", "事前課題の案内、次回日程の確認"], ["17:00", "終了"]] },
+    { start: "2027-01-20T13:00", end: "2027-01-20T18:30", title: "実地研修 1日目", place: "TKP新橋カンファレンスセンター",
+      items: [["13:00", "開会、自己紹介"], ["13:55", "基礎知識テスト"], ["14:55", "マインドセット、カタログ読み解きワーク"],
+              ["16:25", "商談の流れとアンケート"], ["17:10", "アンケートヒアリング練習"], ["17:55", "ロープレ準備、JAS操作練習"], ["18:30", "終了"]] },
+    { start: "2027-01-21T09:40", end: "2027-01-21T18:30", title: "実地研修 2日目", place: "TKP新橋カンファレンスセンター",
+      items: [["9:40", "商談ロープレ練習"], ["11:10", "商談応用ワーク（説明）"], ["12:00", "昼食"],
+              ["12:50", "商談応用ワーク"], ["16:00", "ロープレ試験"], ["18:30", "終了"]] },
+    { start: "2027-01-22T09:40", end: "2027-01-22T16:00", title: "実地研修 3日目", place: "TKP新橋カンファレンスセンター",
+      items: [["9:40", "座学（問診票、商談の流れのおさらい）"], ["12:00", "昼食"], ["13:00", "目標設定ワーク"],
+              ["14:20", "研修生プレゼン"], ["15:20", "今後の課題について"], ["16:00", "終了"]] },
+    { start: "2027-01-25T00:00", end: "2027-01-25T12:00", title: "数値報告①", place: "フォームで回答（12:00まで）", course: "report1", deadline: true },
+    { start: "2027-02-01T00:00", end: "2027-02-01T12:00", title: "数値報告②", place: "フォームで回答（12:00まで）", course: "report2", deadline: true },
+    { start: "2027-02-04T15:00", end: "2027-02-04T17:00", title: "座学研修", place: "オンライン（Zoom）", zoom: "study",
+      items: [["15:00", "レビューとプランニング"], ["", "行動結果の分析と、翌週のコミットメント設定"], ["17:00", "終了"]] },
+    { start: "2027-02-08T00:00", end: "2027-02-08T12:00", title: "数値報告③", place: "フォームで回答（12:00まで）", course: "report3", deadline: true },
+    { start: "2027-02-15T00:00", end: "2027-02-15T12:00", title: "数値報告④", place: "フォームで回答（12:00まで）", course: "report4", deadline: true },
+    { start: "2027-02-18T15:00", end: "2027-02-18T17:00", title: "座学研修・修了式", place: "オンライン（Zoom）", zoom: "final",
+      items: [["15:00", "成果報告会（担当SV同席）"], ["17:00", "終了"]] }
+  ],
+
+  // 研修会場の案内（日程の画面の下に出ます）
+  venue: {
+    name: "TKP新橋カンファレンスセンター",
+    address: "〒100-0011 東京都千代田区内幸町1丁目3-1",
+    note: "会場と日程は変更になる場合があります。"
+  },
+
+  // 資料のリンク（PDFはindex.htmlと同じ場所に置き、ファイル名を書きます）。なければ [] にします
+  documents: [
+    { title: "第106回 プロ研修のご案内（PDF）", url: "annai106.pdf" }
+  ]
+};
+/* ======================= 設定はここまで ======================= */
+
+// 動作確認用の講座（CONFIG.showTest が true のときだけ表示）
+if (CONFIG.showTest) CONFIG.courses.push(
+  { id: "test-demo", group: "動作確認用（公開前に非表示にします）", type: "video", title: "視聴判定テスト（30秒）",
+    note: "最後まで見ると✅、飛ばすと✅が付かないことを確認できます。", url: "demo:30" },
+  { id: "test-youtube", group: "動作確認用（公開前に非表示にします）", type: "video", title: "YouTube再生テスト（19秒）",
+    note: "公開後のURLで開くと再生できます。", url: "https://www.youtube.com/watch?v=jNQXAC9IVRw" }
+);
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>プロ研修ポータル</title>
+<style>
+:root{
+  --red:#CC2329; --red-dark:#A5191F; --navy:#2C3369; --yellow:#FFD500;
+  --green:#14783C; --green-bg:#E4F4EA; --ink:#20253F; --sub:#5A607A;
+  --line:#DADDE8; --ground:#F4F5F9; --track:#E3E5EE;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--ground);color:var(--ink);line-height:1.7;font-size:16px;
+  font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Meiryo","Noto Sans JP","Noto Sans CJK JP",sans-serif}
+button,input,select{font:inherit;color:inherit}
+h1,h2,p{margin:0}
+:focus-visible{outline:3px solid var(--navy);outline-offset:2px}
+.wrap{max-width:960px;margin:0 auto;padding:0 16px}
+header{background:var(--red);color:#fff}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:14px;padding-bottom:14px}
+header h1{font-size:1.1rem;font-weight:700;line-height:1.4;text-wrap:balance}
+header :focus-visible{outline-color:#fff}
+.who{background:none;border:1px solid rgba(255,255,255,.75);border-radius:8px;color:#fff;padding:6px 12px;min-height:44px;
+  font-size:.82rem;line-height:1.35;text-align:left;cursor:pointer;max-width:48%;overflow-wrap:anywhere}
+.who:hover{background:var(--red-dark)}
+main.wrap{padding-top:20px;padding-bottom:48px}
+.notice{background:#FFF8D6;border:1px solid #E5C400;border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:.9rem}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 22px;border-radius:8px;
+  border:2px solid var(--navy);background:#fff;color:var(--navy);font-weight:700;cursor:pointer;text-decoration:none;text-align:center}
+.btn:hover{background:#EEF0F8}
+.btn.main{background:var(--navy);color:#fff}
+.btn.main:hover{background:#1F2550}
+.btn:disabled{border-color:var(--line);background:var(--ground);color:#767C93;cursor:not-allowed}
+
+.login{max-width:460px;margin:24px auto;background:#fff;border:1px solid var(--line);border-radius:12px;padding:28px 24px}
+.login h2{font-size:1.25rem;margin-bottom:6px}
+.login p{color:var(--sub);font-size:.92rem}
+.login label{display:block;font-weight:700;margin:18px 0 6px}
+.login input,.login select{width:100%;min-height:48px;padding:8px 12px;border:1px solid #8A90A8;border-radius:8px;background:#fff}
+.login .btn{width:100%;margin-top:14px}
+.login .error{color:var(--red-dark);font-weight:700;margin-top:12px}
+.login form>.btn.main{margin-top:24px}
+
+.overall{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:20px}
+.overall .row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.overall strong{font-size:1.3rem}
+.overall .row span{color:var(--sub);font-size:.9rem}
+.bar{height:14px;border-radius:7px;background:var(--track);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--red);transition:width .4s}
+.overall.all .bar i{background:var(--green)}
+.overall p{color:var(--sub);font-size:.9rem;margin-top:10px}
+
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:16px;list-style:none;margin:0;padding:0}
+.card{display:flex;flex-direction:column;width:100%;height:100%;text-align:left;background:#fff;border:1px solid var(--line);
+  border-radius:12px;padding:18px;cursor:pointer}
+.card:hover:not(:disabled){border-color:var(--navy);box-shadow:0 2px 10px rgba(44,51,105,.14)}
+.card:disabled{cursor:default;color:var(--sub)}
+.card .top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.84rem;color:var(--sub);min-height:30px}
+.state{font-weight:700;white-space:nowrap;padding:2px 10px;border-radius:6px;background:var(--ground);color:var(--sub)}
+.state.mid{background:#FFF1A8;color:#4F4200}
+.state.done{background:var(--green-bg);color:var(--green)}
+.card b{font-size:1.08rem;line-height:1.5;margin:8px 0 4px}
+.card .note{font-size:.88rem;color:var(--sub);margin-bottom:16px}
+.card .foot{margin-top:auto;display:block}
+.card .go{display:block;margin-top:12px;font-weight:700;color:var(--navy)}
+.strip{display:block;height:10px;border-radius:3px;background:var(--track)}
+
+.back{background:none;border:0;color:var(--navy);font-weight:700;padding:8px 0;min-height:44px;cursor:pointer}
+.back:hover{text-decoration:underline}
+.lesson{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;margin-top:4px}
+.lesson h2{font-size:1.25rem;line-height:1.5}
+.lesson>p{color:var(--sub);font-size:.94rem}
+.screen{position:relative;aspect-ratio:16/9;background:#14172B;border-radius:8px;overflow:hidden;margin:16px 0;color:#fff}
+.screen iframe,.screen>div{position:absolute;inset:0;width:100%;height:100%;border:0}
+.msg{display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;font-size:.95rem}
+.watch{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.watch strong{font-size:1.1rem}
+.lesson .strip{height:18px}
+.legend{font-size:.82rem!important;margin-top:6px!important}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
+.demo{height:100%;display:flex;flex-direction:column;justify-content:flex-end;padding:14px}
+.demo .time{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:clamp(1.6rem,8vw,3.2rem);font-weight:700;font-variant-numeric:tabular-nums}
+.demo .time small{font-size:.8rem;font-weight:400}
+.demo .ctl{display:flex;gap:10px;align-items:center}
+.demo input{flex:1;min-width:0;accent-color:var(--yellow)}
+.demo button,.demo select{min-height:44px;border-radius:6px;border:0;background:#fff;color:var(--ink);padding:4px 12px;font-weight:700;cursor:pointer}
+.tabs{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.tabs .wrap{display:flex;padding:0}
+.tabs button{flex:1;max-width:200px;min-height:50px;background:none;border:0;border-bottom:4px solid transparent;font-weight:700;color:var(--sub);cursor:pointer}
+.tabs button:hover{color:var(--navy)}
+.tabs button[aria-current]{color:var(--red-dark);border-color:var(--red)}
+.tabs :focus-visible{outline-offset:-3px}
+.group{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:28px 0 12px}
+.group h2{font-size:1.1rem}
+.group span{color:var(--sub);font-size:.88rem;white-space:nowrap}
+.next{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;background:var(--navy);color:#fff;border-radius:12px;padding:16px 20px;margin-bottom:16px}
+.next small{display:block;font-size:.82rem;opacity:.9}
+.next b{display:block;font-size:1.1rem;line-height:1.5}
+.next .btn{border-color:#fff}
+.next :focus-visible{outline-color:var(--yellow)}
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:14px}
+.panel h2{font-size:1.15rem}.panel h3{font-size:1rem;margin:0}
+.panel p{font-size:.94rem}
+.day{display:grid;grid-template-columns:120px 1fr;gap:4px 16px}
+.day .date{font-weight:700;line-height:1.5;white-space:nowrap}
+.day .date span{display:block;font-size:.84rem;font-weight:400;color:var(--sub)}
+.day .body>p{color:var(--sub)}
+.day.past{background:none}
+.day.past .date,.day.past h3{color:var(--sub);font-weight:400}
+.day.now{border:2px solid var(--red)}
+.day .btn{margin-top:10px}
+details{margin-top:8px}
+summary{cursor:pointer;color:var(--navy);font-weight:700;font-size:.92rem;min-height:40px;display:flex;align-items:center}
+summary::before{content:"＋";margin-right:6px}details[open] summary::before{content:"－"}
+.times{list-style:none;margin:0;padding:0;font-size:.94rem}
+.times li{display:grid;grid-template-columns:52px 1fr;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
+.times time{font-variant-numeric:tabular-nums}
+.code{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+.code input{flex:1 1 180px;min-width:0;min-height:48px;padding:8px 12px;border:1px solid #8A90A8;border-radius:8px;text-transform:uppercase;letter-spacing:.1em}
+.err{color:var(--red-dark);font-weight:700;margin-top:10px}
+.verdict{display:inline-block;font-weight:700;font-size:1.3rem;padding:4px 18px;border-radius:8px;background:var(--ground);margin-top:8px}
+.verdict.ok{background:var(--green-bg);color:var(--green)}
+.scores{list-style:none;margin:12px 0 0;padding:0}
+.scores li{display:grid;grid-template-columns:7.5em 1fr 3em;gap:10px;align-items:center;padding:7px 0}
+.scores .pips{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.scores i{height:12px;border-radius:3px;background:var(--track)}.scores i.on{background:var(--red)}
+.scores b{text-align:right;font-variant-numeric:tabular-nums}
+.comment{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;font-size:1rem!important;line-height:1.9}
+.by{color:var(--sub);margin-top:8px}
+.sendstate{margin-top:28px;color:var(--sub);font-size:.82rem;text-align:center}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:8px;
+  padding:12px 20px;width:max-content;max-width:calc(100vw - 32px);font-size:.94rem;z-index:9}
+@media (max-width:480px){.day{grid-template-columns:1fr}.day .date span{display:inline;margin-left:10px}.login h2{font-size:1.1rem}.actions .btn{width:100%}.lesson{padding:16px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1 id="siteTitle"></h1>
+  <button class="who" id="who" type="button" hidden></button>
+</div></header>
+<nav class="tabs" id="tabs" aria-label="メニュー" hidden><div class="wrap">
+  <button type="button" data-page="">受講</button>
+  <button type="button" data-page="_schedule">日程</button>
+  <button type="button" data-page="_review">レビュー</button>
+</div></nav>
+<main class="wrap">
+  <div class="notice" id="notice" hidden></div>
+  <div id="view"></div>
+  <p class="sendstate" id="sendstate" aria-live="polite"></p>
+</main>
+<div class="toast" id="toast" role="status" hidden></div>
+<noscript>このサイトはJavaScriptを有効にしてご覧ください。</noscript>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+
+/* ---------- 画面部品 ---------- */
+function el(tag, props, ...kids){
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})){
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (k in n && k !== "list") n[k] = v;
+    else n.setAttribute(k, v);
+  }
+  kids.flat().forEach(c => { if (c != null && c !== false) n.append(c); });
+  return n;
+}
+let toastTimer;
+function toast(text){
+  $("toast").textContent = text; $("toast").hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").hidden = true, 4500);
+}
+function showNotice(text){ $("notice").textContent = text; $("notice").hidden = false; }
+
+/* ---------- 講座の読み取り ---------- */
+function youtubeId(url){
+  const s = String(url || "").trim();
+  if (/^[\w-]{11}$/.test(s)) return s;
+  const m = s.match(/(?:youtu\.be\/|[?&]v=|\/(?:embed|shorts|live)\/)([\w-]{11})(?![\w-])/);
+  return m ? m[1] : "";
+}
+const COURSES = CONFIG.courses.map(c => {
+  const url = String(c.url || "").trim();
+  const demo = url.match(/^demo:(\d+)$/);
+  const src = c.type !== "video" ? (/^https?:\/\//.test(url) ? url : "") : demo ? url : youtubeId(url);
+  return { id: String(c.id), type: c.type, title: c.title, note: c.note || "", group: c.group || "講座", src,
+           demo: demo ? Math.max(1, Number(demo[1])) : 0, ready: !!src, badUrl: !!url && !src };
+});
+const READY = COURSES.filter(c => c.ready);
+
+/* ---------- 保存（localStorage） ---------- */
+const STORE_KEY = "proKenshuPortal.v1";
+const SEGS = 100, SUB = 10, SLOTS = SEGS * SUB;   // 100区間。1区間をさらに10に分け、8割以上再生した区間だけ数える
+const SEG_NEED = 8;
+const normalize = s => String(s).normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+const keyOf = (name, store) => JSON.stringify([normalize(name), normalize(store)]);
+
+function load(){
+  try {
+    const d = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (d && d.users) return d;
+  } catch (e) {}
+  return { current: "", users: {} };
+}
+let db = load();
+function save(){
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(db)); }
+  catch (e) { showNotice("このブラウザでは記録を保存できません。プライベートモードを解除するか、SafariやChromeで開き直してください。"); }
+}
+const me = () => db.users[db.current];
+function rec(c){
+  const all = me().courses;
+  // 動画やアンケートのURLが差し替わったら、前の記録は使わない
+  if (!all[c.id] || all[c.id].src !== c.src)
+    all[c.id] = { src: c.src, bits: "", pct: 0, done: false, pos: 0, opened: false, sentPct: 0, sentDone: false };
+  return all[c.id];
+}
+
+const unpack = hex => {
+  const a = new Uint8Array(SLOTS);
+  for (let i = 0; i < hex.length; i++){ const v = parseInt(hex[i], 16) || 0; for (let b = 0; b < 4; b++) a[i*4+b] = v >> b & 1; }
+  return a;
+};
+const pack = a => {
+  let s = "";
+  for (let i = 0; i < SLOTS; i += 4) s += (a[i] | a[i+1] << 1 | a[i+2] << 2 | a[i+3] << 3).toString(16);
+  return s;
+};
+function segments(slots){
+  const out = [];
+  for (let s = 0; s < SEGS; s++){ let n = 0; for (let i = 0; i < SUB; i++) n += slots[s*SUB+i]; out.push(n >= SEG_NEED); }
+  return out;
+}
+/* 見た場所だけ色を付けた帯 */
+function paintStrip(node, segs, done){
+  const on = done ? "#14783C" : "#CC2329", off = "#E3E5EE", stops = [];
+  for (let s = 0; s < SEGS;){
+    let e = s; while (e < SEGS && segs[e] === segs[s]) e++;
+    stops.push(`${segs[s] ? on : off} ${s}% ${e}%`); s = e;
+  }
+  node.style.background = `linear-gradient(to right, ${stops.join(",")})`;
+}
+
+/* ---------- 講師側への送信 ---------- */
+let sending = false, lastSend = "";
+function pending(){
+  return READY.filter(c => { const r = rec(c); return r.pct > r.sentPct || (r.done && !r.sentDone); });
+}
+function sendLabel(){
+  const n = $("sendstate");
+  if (!me()) n.textContent = "";
+  else if (!CONFIG.reportUrl) n.textContent = "講師側への送信は未設定です（CONFIG.reportUrl）";
+  else if (lastSend === "ng") n.textContent = "受講状況をまだ送信できていません。通信できるときに自動で送り直します。";
+  else if (lastSend) n.textContent = `受講状況を送信しました（${lastSend}）`;
+  else n.textContent = "";
+}
+async function report(leaving){
+  const u = me();
+  if (!CONFIG.reportUrl || !u || (sending && !leaving)) return;
+  const list = pending().map(c => ({ c, r: rec(c), pct: rec(c).pct, done: rec(c).done }));
+  if (!list.length && u.registered) return;
+  sending = true;
+  try {
+    const res = await fetch(CONFIG.reportUrl, {
+      method: "POST", keepalive: true, credentials: "omit",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        name: u.name, store: u.store,
+        catalog: READY.map(c => ({ id: c.id, title: c.title })),
+        items: list.map(x => ({ id: x.c.id, title: x.c.title, percent: x.pct, done: x.done }))
+      })
+    });
+    const ans = await res.json();
+    if (!ans.ok) throw new Error(ans.error);
+    u.registered = true;
+    list.forEach(x => { x.r.sentPct = x.pct; x.r.sentDone = x.done; });
+    save();
+    lastSend = new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+  } catch (e) { lastSend = "ng"; }
+  sending = false;
+  sendLabel();
+}
+setInterval(() => report(), 60000);
+addEventListener("online", () => report());
+
+/* ---------- 視聴の記録 ---------- */
+class Tracker {
+  constructor(course, onChange){
+    this.c = course; this.r = rec(course); this.slots = unpack(this.r.bits);
+    this.onChange = onChange; this.prev = null; this.savedAt = 0;
+  }
+  attach(player){
+    this.p = player;
+    this.timer = setInterval(() => this.tick(), 250);
+  }
+  tick(){
+    const p = this.p; if (!p || !p.getDuration) return;
+    const dur = p.getDuration(), cur = p.getCurrentTime(), st = p.getPlayerState(), rate = p.getPlaybackRate() || 1;
+    const now = performance.now(), playing = st === 1;
+    if (!(dur > 0)) return;
+    if (this.prev && (playing || this.prev.playing)){
+      const moved = cur - this.prev.cur, passed = (now - this.prev.now) / 1000;
+      // 実際に経過した時間の分だけ進んだときに限り「見た」とする。それ以上進んでいれば飛ばしたとみなす
+      if (moved > 0 && moved <= passed * rate + 0.75 && rate <= CONFIG.maxPlaybackRate + 0.001) this.mark(this.prev.cur, cur, dur);
+    }
+    this.prev = (playing || st === 3) ? { cur, now, playing } : null;
+    if (playing || st === 2) this.r.pos = cur;
+    if (st === 0) this.r.pos = 0;
+    if (playing && now - this.savedAt > 2000) this.store(now);
+  }
+  mark(a, b, dur){
+    const from = Math.max(0, Math.floor(a / dur * SLOTS)), to = Math.min(SLOTS, Math.ceil(b / dur * SLOTS));
+    let hit = false;
+    for (let i = from; i < to; i++) if (!this.slots[i]){ this.slots[i] = 1; hit = true; }
+    if (!hit) return;
+    const pct = segments(this.slots).filter(Boolean).length, r = this.r;
+    if (pct === r.pct) return;
+    r.pct = pct;
+    const finished = !r.done && pct >= CONFIG.completePercent;
+    if (finished) r.done = true;
+    this.store(performance.now());
+    this.onChange(finished);
+    if (finished || pct - r.sentPct >= 10) report();
+  }
+  store(now){ this.savedAt = now; this.r.bits = pack(this.slots); save(); }
+  nextUnseen(){
+    const s = segments(this.slots).indexOf(false); if (s < 0) return 0;
+    let i = s * SUB; while (this.slots[i]) i++;
+    return i / SLOTS * this.p.getDuration();
+  }
+  stop(){
+    if (this.p){ try { this.tick(); } catch (e) {} }
+    clearInterval(this.timer); this.store(0); this.p = null;
+  }
+}
+
+/* ---------- 動作確認用のサンプル動画（YouTubeと同じ呼び方で動く） ---------- */
+class DemoPlayer {
+  constructor(box, seconds, start, onState){
+    this.dur = seconds; this.base = start; this.rate = 1; this.st = 2; this.onState = onState;
+    const t = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+    this.label = el("span"); this.btn = el("button", { type: "button", onclick: () => this.st === 1 ? this.pauseVideo() : this.playVideo() });
+    this.range = el("input", { type: "range", min: 0, max: seconds, step: "any", "aria-label": "再生位置", oninput: e => this.seekTo(Number(e.target.value)) });
+    const speed = el("select", { "aria-label": "再生速度", onchange: e => { this.setPlaybackRate(Number(e.target.value)); } },
+      [1, 1.5, 2].map(v => el("option", { value: v }, v + "倍")));
+    this.speed = speed;
+    box.replaceChildren(el("div", { class: "demo" },
+      el("div", { class: "time" }, this.label, el("small", {}, "動作確認用のサンプル（映像はありません）")),
+      el("div", { class: "ctl" }, this.btn, this.range, speed)));
+    this.draw = () => {
+      const c = this.getCurrentTime();
+      if (this.st === 1 && c >= this.dur){ this.base = this.dur; this.set(0); }
+      this.label.textContent = t(c) + " / " + t(this.dur); this.range.value = c;
+      this.btn.textContent = this.st === 1 ? "一時停止" : "再生";
+    };
+    this.timer = setInterval(this.draw, 100); this.draw();
+  }
+  set(st){ this.st = st; this.onState(st); this.draw(); }
+  getCurrentTime(){ return Math.min(this.dur, this.st === 1 ? this.base + (performance.now() - this.t0) / 1000 * this.rate : this.base); }
+  getDuration(){ return this.dur; }
+  getPlayerState(){ return this.st; }
+  getPlaybackRate(){ return this.rate; }
+  playVideo(){ if (this.st === 0) this.base = 0; this.t0 = performance.now(); this.set(1); }
+  pauseVideo(){ this.base = this.getCurrentTime(); this.set(2); }
+  seekTo(s){ this.base = s; this.t0 = performance.now(); if (this.st === 0) this.st = 2; this.draw(); }
+  setPlaybackRate(v){ this.base = this.getCurrentTime(); this.t0 = performance.now(); this.rate = v; this.speed.value = v; checkRate(this); }
+  destroy(){ clearInterval(this.timer); }
+}
+function checkRate(p){
+  if (p.getPlaybackRate() <= CONFIG.maxPlaybackRate + 0.001) return;
+  p.setPlaybackRate(CONFIG.maxPlaybackRate);
+  toast(`${CONFIG.maxPlaybackRate === 1 ? "倍速" : CONFIG.maxPlaybackRate + "倍を超える速度"}では視聴が記録されないため、速度を戻しました。`);
+}
+
+/* ---------- YouTube ---------- */
+let ytApi;
+function loadYouTube(){
+  return ytApi = ytApi || new Promise((ok, ng) => {
+    if (window.YT && YT.Player) return ok();
+    window.onYouTubeIframeAPIReady = ok;
+    const fail = () => { ytApi = null; ng(new Error()); };
+    document.head.append(el("script", { src: "https://www.youtube.com/iframe_api", onerror: fail }));
+    setTimeout(fail, 20000);
+  });
+}
+function youtubeError(code){
+  if (code === 100) return "動画が見つかりません。削除されたか、非公開になっています。";
+  if (code === 101 || code === 150) return "この動画は埋め込み再生が許可されていません。";
+  if (code === 153) return "この開き方ではYouTubeを再生できません。公開したサイトのURL（https://〜）から開いてください。";
+  if (code === 2) return "動画のURLが正しくありません。";
+  return "動画を再生できませんでした。ページを開き直してください。";
+}
+
+/* ---------- 画面：名前の入力 ---------- */
+let current = null;   // 再生中の講座
+function leaveLesson(){
+  if (!current) return;
+  const { tracker, player } = current; current = null;
+  tracker.stop(); if (player && player.destroy) player.destroy();
+  report();
+}
+function viewLogin(){
+  const u = me();
+  const name = el("input", { id: "fName", maxLength: 40, autocomplete: "name", value: u ? u.name : "", placeholder: "例：山田 太郎" });
+  const store = CONFIG.stores.length
+    ? el("select", { id: "fStore" }, el("option", { value: "" }, "選択してください"), CONFIG.stores.map(s => el("option", { value: s }, s)))
+    : el("input", { id: "fStore", maxLength: 60, autocomplete: "organization", value: u ? u.store : "", placeholder: "例：○○自動車整備工場" });
+  if (u && CONFIG.stores.includes(u.store)) store.value = u.store;
+  const err = el("p", { class: "error", role: "alert", hidden: true });
+  const enter = rename => {
+    const n = name.value.trim().replace(/\s+/g, " "), s = store.value.trim().replace(/\s+/g, " ");
+    if (!n || !s){ err.textContent = !n ? "お名前を入力してください。" : "店舗名を入力してください。"; err.hidden = false; (n ? store : name).focus(); return; }
+    const key = keyOf(n, s);
+    if (rename && key !== db.current){
+      if (db.users[key]){ err.textContent = "その名前の記録がすでにあります。「別の人として始める」を押すと、その記録を開きます。"; err.hidden = false; return; }
+      db.users[key] = db.users[db.current]; delete db.users[db.current];
+      Object.values(db.users[key].courses).forEach(r => { r.sentPct = 0; r.sentDone = false; });
+      db.users[key].registered = false;
+    }
+    db.users[key] = Object.assign({ courses: {}, registered: false }, db.users[key], { name: n, store: s });
+    if (key !== db.current && u && !rename) u.code = "";   // 共用の端末で前の人のレビューが見えないようにする
+    if (key !== db.current){ mine = null; }
+    db.current = key; lastSend = ""; save(); go(""); report(); fetchMine();
+  };
+  $("view").replaceChildren(el("div", { class: "login" },
+    el("h2", {}, u ? "お名前・店舗名の変更" : "お名前と店舗名を入力してください"),
+    el("p", {}, CONFIG.reportUrl ? "お名前・店舗名と受講状況は、研修の担当者に送信されます。" : "受講の記録に使います。次回からは入力不要です。"),
+    el("form", { onsubmit: e => { e.preventDefault(); enter(!!u); } },
+      el("label", { htmlFor: "fName" }, "お名前"), name,
+      el("label", { htmlFor: "fStore" }, "店舗名"), store, err,
+      el("button", { class: "btn main", type: "submit" }, u ? "この名前に直す（記録はそのまま）" : "受講をはじめる"),
+      u && el("button", { class: "btn", type: "button", onclick: () => enter(false) }, "別の人として始める"),
+      u && el("button", { class: "btn", type: "button", onclick: () => go("") }, "変更せずに戻る"))));
+}
+
+/* ---------- 閲覧コードで開く情報（Zoom・レビュー） ---------- */
+let mine = null, mineState = "";   // mineState … ""／loading／bad（コード違い）／ng（通信できない）
+async function fetchMine(code){
+  const u = me(); code = (code || (u && u.code) || "").normalize("NFKC").replace(/[\s-]/g, "").toUpperCase();
+  if (!u || !code || !CONFIG.reportUrl) return;
+  mineState = "loading"; refreshMine();
+  let next = "";
+  try {
+    const res = await fetch(CONFIG.reportUrl, { method: "POST", credentials: "omit",
+      headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "my", code }) });
+    const ans = await res.json();
+    if (me() !== u) return;
+    if (ans.ok){ mine = ans; u.code = code; }
+    else if (ans.error === "code"){ mine = null; u.code = ""; next = "bad"; }
+    else next = "ng";
+    save();
+  } catch (e) { next = "ng"; }
+  if (me() !== u) return;
+  mineState = next; refreshMine();
+}
+function refreshMine(){ if (["", "_schedule", "_review"].includes(page) && me()) render(true); }
+function codeForm(text){
+  if (!CONFIG.reportUrl) return el("section", { class: "panel" }, el("p", {}, "この機能は準備中です。"));
+  const input = el("input", { id: "fCode", maxLength: 20, autocomplete: "off", "aria-label": "閲覧コード", placeholder: "閲覧コード" });
+  const busy = mineState === "loading";
+  return el("section", { class: "panel" }, el("h2", {}, "閲覧コードを入力してください"), el("p", {}, text),
+    el("form", { class: "code", onsubmit: e => { e.preventDefault(); if (input.value.trim()) fetchMine(input.value); else input.focus(); } },
+      input, el("button", { class: "btn main", type: "submit", disabled: busy }, busy ? "確認中…" : "開く")),
+    mineState === "bad" && el("p", { class: "err", role: "alert" }, "コードが違います。届いたコードをもう一度ご確認ください。"),
+    mineState === "ng" && el("p", { class: "err", role: "alert" }, "通信できませんでした。電波の良い場所でもう一度お試しください。"));
+}
+
+/* ---------- 日程の部品 ---------- */
+const at = t => new Date(t + ":00+09:00");
+const jst = (t, o) => new Intl.DateTimeFormat("ja-JP", Object.assign({ timeZone: "Asia/Tokyo" }, o)).format(at(t));
+const dateText = t => `${jst(t, { month: "long", day: "numeric" })}（${jst(t, { weekday: "short" })}）`;
+const hm = t => t.slice(11).replace(/^0/, "");
+const timeText = e => e.deadline ? `${hm(e.end)}まで` : `${hm(e.start)}〜${hm(e.end)}`;
+const isDone = e => { const c = READY.find(x => x.id === e.course); return !!c && rec(c).done; };
+function nextEvent(){ const now = new Date(); return CONFIG.schedule.find(e => at(e.end) > now && !isDone(e)); }
+function eventAction(e, main){
+  const cls = "btn" + (main ? " main" : "");
+  if (e.course) return isDone(e) ? el("p", {}, "✅ 報告済み") : READY.some(c => c.id === e.course) && el("button", { class: cls, type: "button", onclick: () => go(e.course) }, "報告する");
+  if (!e.zoom || at(e.end) < new Date()) return null;
+  const z = mine && mine.zoom && mine.zoom[e.zoom];
+  if (z && /^https:\/\//.test(z.url)) return el("div", {},
+    el("a", { class: cls, href: z.url, target: "_blank", rel: "noopener" }, "Zoomを開く"),
+    (z.id || z.pass) && el("p", { style: "margin-top:8px" }, [z.id && `ミーティングID：${z.id}`, z.pass && `パスコード：${z.pass}`].filter(Boolean).join("　")));
+  if (mine) return el("p", {}, "ZoomのURLは後日ご案内します。");
+  if (mineState === "loading") return el("p", {}, "Zoomの情報を読み込んでいます…");
+  return CONFIG.reportUrl ? el("button", { class: cls, type: "button", onclick: () => { if (page === "_schedule"){ const f = $("fCode"); if (f){ f.focus(); f.scrollIntoView({ block: "center" }); } } else go("_schedule"); } }, "Zoomを開く（コード入力）")
+    : el("p", {}, "ZoomのURLは後日ご案内します。");
+}
+
+/* ---------- 画面：講座一覧 ---------- */
+function stateBadge(c, r){
+  if (!c.ready) return el("span", { class: "state" }, c.badUrl ? "URLを確認中" : "準備中");
+  if (r.done) return el("span", { class: "state done" }, "✅ 完了");
+  if (r.pct > 0) return el("span", { class: "state mid" }, r.pct + "%");
+  return el("span", { class: "state" }, { survey: "未回答", report: "未報告" }[c.type] || "未視聴");
+}
+function card(c){
+  const r = c.ready ? rec(c) : null, strip = el("span", { class: "strip" });
+  if (r && c.type === "video") paintStrip(strip, segments(unpack(r.bits)), r.done);
+  const label = c.type !== "video" ? (r && r.done ? "もう一度開く" : c.type === "report" ? "報告する" : "回答する")
+    : r && r.done ? "もう一度見る" : r && r.pos > 1 ? "続きから見る" : "視聴する";
+  return el("li", {}, el("button", { class: "card", type: "button", disabled: !c.ready, onclick: () => go(c.id) },
+    el("span", { class: "top" }, { survey: "アンケート", report: "フォーム" }[c.type] || "動画", stateBadge(c, r)),
+    el("b", {}, c.title), el("span", { class: "note" }, c.note),
+    el("span", { class: "foot" }, c.type === "video" && c.ready && strip, c.ready && el("span", { class: "go" }, label + " ›"))));
+}
+function viewList(){
+  const done = READY.filter(c => rec(c).done).length, total = READY.length, all = total > 0 && done === total, ev = nextEvent();
+  const groups = [...new Set(COURSES.map(c => c.group))];
+  $("view").replaceChildren(
+    ...(ev ? [el("section", { class: "next" }, el("div", {}, el("small", {}, "次の予定"),
+      el("b", {}, `${dateText(ev.start)} ${timeText(ev)}`), ev.title), eventAction(ev))] : []),
+    el("section", { class: "overall" + (all ? " all" : "") },
+      el("div", { class: "row" }, el("strong", {}, `${done}/${total}講座完了`),
+        el("span", {}, all ? "すべて完了しました。お疲れさまでした。" : `残り${total - done}講座`)),
+      el("div", { class: "bar", role: "progressbar", "aria-label": "全体の進み具合", "aria-valuemin": 0, "aria-valuemax": total, "aria-valuenow": done },
+        el("i", { style: `width:${total ? done / total * 100 : 0}%` })),
+      el("p", {}, CONFIG.message)),
+    ...groups.flatMap(g => {
+      const list = COURSES.filter(c => c.group === g), on = list.filter(c => c.ready);
+      return [el("div", { class: "group" }, el("h2", {}, g), el("span", {}, `${on.filter(c => rec(c).done).length}/${on.length} 完了`)),
+        el("ul", { class: "cards" }, list.map(card))];
+    }));
+}
+
+/* ---------- 画面：日程 ---------- */
+function viewSchedule(){
+  const now = new Date(), nx = nextEvent(), v = CONFIG.venue;
+  $("view").replaceChildren(
+    ...(!mine && CONFIG.reportUrl ? [codeForm("研修担当者から届いたコードを入れると、ZoomのURLとレビューが開けます。入力は一度だけです。")] : []),
+    ...CONFIG.schedule.map(e => el("section", { class: "panel day" + (e === nx ? " now" : at(e.end) < now ? " past" : "") },
+      el("div", { class: "date" }, dateText(e.start), el("span", {}, timeText(e))),
+      el("div", { class: "body" }, el("h3", {}, e.title), el("p", {}, e.place),
+        e.items && el("details", { open: e === nx }, el("summary", {}, "当日の流れ"),
+          el("ul", { class: "times" }, e.items.map(([t, x]) => el("li", {}, el("time", {}, t), el("span", {}, x))))),
+        eventAction(e, e === nx)))),
+    ...(v && v.name ? [el("section", { class: "panel" }, el("h2", {}, "実地研修の会場"), el("p", {}, v.name), el("p", {}, v.address), el("p", {}, v.note || ""),
+      el("div", { class: "actions" }, el("a", { class: "btn", target: "_blank", rel: "noopener",
+        href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(v.name + " " + v.address.replace(/〒\S+\s*/, "")) }, "地図を開く")))] : []),
+    ...((CONFIG.documents || []).length ? [el("section", { class: "panel" }, el("h2", {}, "資料"),
+      el("div", { class: "actions" }, CONFIG.documents.map(d => el("a", { class: "btn", href: d.url, target: "_blank", rel: "noopener" }, d.title))))] : []));
+}
+
+/* ---------- 画面：試験官レビュー ---------- */
+function viewReview(){
+  const r = mine && mine.review, out = [];
+  if (!mine){
+    out.push(mineState === "loading" && me().code ? el("section", { class: "panel" }, el("p", {}, "レビューを読み込んでいます…"))
+      : codeForm("ロープレ試験の結果と、試験官・トレーナーからのコメントを見られます。コードは研修担当者からお送りします。"));
+  } else if (!r){
+    out.push(el("section", { class: "panel" }, el("h2", {}, "レビューはまだ公開されていません"),
+      el("p", {}, "実地研修のあと、準備ができしだいここに表示されます。"),
+      el("div", { class: "actions" }, el("button", { class: "btn", type: "button", disabled: mineState === "loading", onclick: () => fetchMine() }, mineState === "loading" ? "確認中…" : "もう一度確認する"))));
+  } else {
+    out.push(el("section", { class: "panel" }, el("h2", {}, `${mine.name} さんのロープレ試験`),
+      r.result && el("span", { class: "verdict" + (r.result === "合格" ? " ok" : "") }, r.result),
+      el("ul", { class: "scores" }, r.scores.map(([n, v]) => el("li", {}, n,
+        el("span", { class: "pips", "aria-hidden": "true" }, [1,2,3,4,5].map(k => el("i", { class: k <= v ? "on" : "" }))), el("b", {}, `${v}/5`)))),
+      r.written !== "" && el("p", { style: "margin-top:10px" }, `筆記テスト：${r.written}`)));
+    const say = (h, who, text) => text && out.push(el("section", { class: "panel" }, el("h2", {}, h), el("p", { class: "comment" }, text), who && el("p", { class: "by" }, who)));
+    say("試験官からのコメント", r.examiner, r.examinerComment);
+    say("トレーナーからのコメント", r.trainer, r.trainerComment);
+    if (/^https:\/\//.test(r.movie)) out.push(el("section", { class: "panel" }, el("h2", {}, "プレゼン動画"), el("div", { class: "actions" }, el("a", { class: "btn main", href: r.movie, target: "_blank", rel: "noopener" }, "動画を開く"))));
+  }
+  $("view").replaceChildren(...out);
+}
+
+/* ---------- 画面：アンケート ---------- */
+const backBtn = () => el("button", { class: "back", type: "button", onclick: () => go("") }, "‹ 一覧に戻る");
+function viewSurvey(c){
+  const r = rec(c);
+  const fin = el("button", { class: "btn", type: "button", disabled: !r.opened || r.done, onclick: () => {
+    r.done = true; r.pct = 100; save(); report(); toast("記録しました。ありがとうございます。"); go(""); } }, r.done ? "✅ 送信済み" : "フォームを送信しました");
+  $("view").replaceChildren(backBtn(), el("section", { class: "lesson" },
+    el("h2", {}, c.title), el("p", {}, c.note),
+    el("p", { style: "margin-top:14px" }, "フォームは別の画面で開きます。送信が終わったらこの画面に戻り、「フォームを送信しました」を押してください。"),
+    el("div", { class: "actions" },
+      el("a", { class: "btn main", href: c.src, target: "_blank", rel: "noopener", onclick: () => { r.opened = true; save(); fin.disabled = r.done; } }, "フォームを開く"), fin)));
+}
+
+/* ---------- 画面：動画 ---------- */
+function viewVideo(c){
+  const r = rec(c), strip = el("div", { class: "strip", role: "img" }), pct = el("strong"), holder = el("div", { class: "msg" }, "動画を読み込んでいます…");
+  const screen = el("div", { class: "screen" }, holder);
+  const unseen = el("button", { class: "btn main", type: "button", onclick: () => {
+    const p = current && current.player; if (!p || !p.seekTo || !(p.getDuration() > 0)) return;
+    p.seekTo(tracker.nextUnseen(), true); p.playVideo(); } }, "見ていないところから再生");
+  const draw = () => {
+    paintStrip(strip, segments(tracker.slots), r.done);
+    strip.setAttribute("aria-label", `視聴済み ${r.pct}%`);
+    pct.textContent = r.done ? "✅ 完了" : `視聴済み ${r.pct}%`;
+    unseen.hidden = r.done || r.pct === 0;
+  };
+  const tracker = new Tracker(c, finished => { draw(); if (finished) toast("✅ この講座を完了しました。"); });
+  $("view").replaceChildren(backBtn(), el("section", { class: "lesson" },
+    el("h2", {}, c.title), el("p", {}, c.note), screen,
+    el("div", { class: "watch" }, pct, el("span", {}, `${CONFIG.completePercent}%以上で完了`)), strip,
+    el("p", { class: "legend" }, "色の付いた部分が、見た場所です。早送りや飛ばした部分は数えません。"),
+    el("div", { class: "actions" }, unseen)));
+  draw();
+  const session = current = { tracker, player: null };
+  const start = r.done ? 0 : r.pos;
+  const onState = st => { if (current !== session) return; tracker.tick(); if (st === 2 || st === 0){ tracker.store(performance.now()); report(); } };
+  const fail = text => { if (current === session) screen.replaceChildren(el("div", { class: "msg" }, text)); };
+
+  if (c.demo){
+    session.player = new DemoPlayer(holder, c.demo, start, onState); holder.className = ""; tracker.attach(session.player);
+    return;
+  }
+  if (location.protocol === "file:") return fail(youtubeError(153));
+  loadYouTube().then(() => {
+    if (current !== session) return;
+    const spot = el("div"); screen.replaceChildren(spot);
+    session.player = new YT.Player(spot, {
+      width: "100%", height: "100%", videoId: c.src,
+      playerVars: { rel: 0, playsinline: 1, hl: "ja", start: Math.floor(start), origin: location.origin },
+      events: {
+        onReady: () => { if (current === session) tracker.attach(session.player); },
+        onStateChange: e => onState(e.data),
+        onPlaybackRateChange: () => checkRate(session.player),
+        onError: e => fail(youtubeError(e.data))
+      }
+    });
+  }, () => fail("YouTubeに接続できませんでした。通信環境を確認して、ページを開き直してください。"));
+}
+
+/* ---------- 画面の切り替え ---------- */
+let page = "";
+function render(keep){
+  leaveLesson();
+  const u = me(), who = $("who");
+  who.hidden = !u;
+  if (u) who.replaceChildren(u.store, el("br"), u.name + " さん");
+  const c = u && READY.find(x => x.id === page);
+  $("tabs").hidden = !u;
+  document.querySelectorAll("#tabs button").forEach(b => {
+    if (b.dataset.page === (page === "_schedule" || page === "_review" ? page : page === "_name" ? null : "")) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
+  if (!u || page === "_name") viewLogin();
+  else if (page === "_schedule") viewSchedule();
+  else if (page === "_review") viewReview();
+  else if (!c) viewList();
+  else if (c.type !== "video") viewSurvey(c);
+  else viewVideo(c);
+  sendLabel(); if (!keep) scrollTo(0, 0);
+}
+function go(p){
+  page = p;
+  try { if (location.hash.slice(1) !== p) history.pushState(null, "", "#" + p); } catch (e) {}
+  render();
+}
+addEventListener("popstate", () => { page = decodeURIComponent(location.hash.slice(1)); render(); });
+addEventListener("storage", e => { if (e.key === STORE_KEY && !current){ db = load(); render(); } });
+function flush(){ if (current){ current.tracker.tick(); current.tracker.store(performance.now()); } report(true); }
+document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
+addEventListener("pagehide", flush);
+
+$("siteTitle").textContent = document.title = CONFIG.siteTitle;
+$("who").addEventListener("click", () => go("_name"));
+$("who").setAttribute("aria-label", "お名前・店舗名を変更する");
+page = decodeURIComponent(location.hash.slice(1));
+document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => {
+  go(b.dataset.page); if (b.dataset.page === "_review" && mine && !mine.review) fetchMine();
+}));
+render(); report(); fetchMine();
+</script>
+</body>
+</html>
